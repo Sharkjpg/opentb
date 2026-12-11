@@ -11,7 +11,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure (MSVC, static CRT)
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+        # Default generator = newest Visual Studio on the runner
+        run: cmake -S . -B build -A x64
       - name: Build Release
         run: cmake --build build --config Release
       - name: Size check (< 2 MB)
@@ -20,7 +21,12 @@ jobs:
           $f = Get-Item build/Release/opentb.exe
           "opentb.exe: $($f.Length) bytes"
           if ($f.Length -ge 2MB) { throw "binary is over 2 MB" }
-          dumpbin /dependents build/Release/opentb.exe
+      - name: List imported DLLs
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object FullName -match 'Hostx64\\x64' | Select-Object -First 1
+          & $dumpbin.FullName /dependents build/Release/opentb.exe
       - uses: actions/upload-artifact@v4
         with:
           name: opentb-msvc-x64

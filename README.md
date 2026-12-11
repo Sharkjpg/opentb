@@ -37,12 +37,12 @@ tools/                      icon generator, config template embedder
 
 ## Build
 
-### MSVC (Visual Studio 2022, x64)
+### MSVC (Visual Studio 2022 or newer, x64)
 
-From a "x64 Native Tools Command Prompt for VS 2022":
+From a "x64 Native Tools Command Prompt" (CMake picks the newest Visual Studio installed):
 
 ```
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
