@@ -1,0 +1,40 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  msvc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (MSVC, static CRT)
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build Release
+        run: cmake --build build --config Release
+      - name: Size check (< 2 MB)
+        shell: pwsh
+        run: |
+          $f = Get-Item build/Release/opentb.exe
+          "opentb.exe: $($f.Length) bytes"
+          if ($f.Length -ge 2MB) { throw "binary is over 2 MB" }
+          dumpbin /dependents build/Release/opentb.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opentb-msvc-x64
+          path: |
+            build/Release/opentb.exe
+            config.ini
+
+  mingw-cross:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64
+        run: sudo apt-get update && sudo apt-get install -y g++-mingw-w64-x86-64-posix
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
