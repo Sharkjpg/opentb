@@ -24,6 +24,8 @@
 #include <unknwn.h>
 #include <xamlom.h>
 
+// winbase.h defines GetCurrentTime as a macro, which clashes with a WinRT method.
+#undef GetCurrentTime
 #include <windows.ui.xaml.h>
 
 #include <cwchar>
