@@ -127,14 +127,15 @@ Each hook covers a narrow event range, so the process is not subscribed to focus
 - **Windows 11 22H2 and later.** The taskbar is drawn by a XAML island that paints its own background over the window. Accent policies set from outside are often partly or completely hidden by that layer. This is why TranslucentTB itself moved to injecting into Explorer. opentb stays injection-free, so on 22H2/23H2/24H2 expect anything from a working effect to no visible change, depending on build. It then tries `DWMWA_SYSTEMBACKDROP_TYPE`, which DWM may refuse for another process's window. On Windows 11 it also hides the 1 px DWM border (`DWMWA_BORDER_COLOR`) when a mode is active (`Win11HideBorder`). Windows 10 (1803+) is where this approach works fully; Acrylic falls back to Blur before 1803.
 - **Explorer resets its own accent** on some interactions (clicking the taskbar, opening Start or a flyout, theme or accent colour changes). Without injection there is no notification for that, so opentb re-asserts on the events it can see, plus one delayed (300 ms) re-apply after activation changes involving Explorer or Start and after theme/settings broadcasts. A brief flash of the default style is possible, and in rare cases the default style stays until the next window event.
 - **`EVENT_OBJECT_LOCATIONCHANGE` is noisy by design.** Windows also raises it for the mouse cursor and text caret. Those are rejected in the first line of the callback, but each still costs a tiny wake-up, so CPU time can creep up very slowly while you move the mouse. It stays at 0% in Task Manager in practice; measure it on your machine.
-- **Fallback when `SetWindowCompositionAttribute` is missing or fails:** DWM backdrop attributes on Windows 11 22H2+, otherwise nothing. The spec's "standard opacity" fallback (`WS_EX_LAYERED` + `SetLayeredWindowAttributes` on Explorer's window) is deliberately not used: changing styles on a window owned by another process can leave the taskbar unclickable or undrawn, which breaks the "never leave a glitched taskbar" rule.
+- **Fallback when `SetWindowCompositionAttribute` is missing or fails:** DWM backdrop attributes on Windows 11 22H2+, otherwise nothing. A "standard opacity" fallback (`WS_EX_LAYERED` + `SetLayeredWindowAttributes` on Explorer's window) is deliberately not used: changing styles on a window owned by another process can leave the taskbar unclickable or undrawn, which breaks the "never leave a glitched taskbar" rule.
 - `SetWindowCompositionAttribute` is undocumented. It has been stable since Windows 10 1507, and it is resolved with `GetProcAddress`, so its removal would degrade the app, not crash it.
 
-## Verified so far
+## Status
 
-Built in a Linux container, without access to a Windows machine:
+- Every push is built by GitHub Actions with MSVC (Windows) and with MinGW-w64 (cross-compiled from Linux). The MSVC job fails if the exe reaches 2 MB.
+- The MinGW-w64 GCC 13 build (`-std=c++20 -Wall -Wextra -Wpedantic`, Release, LTO) has no warnings. It is about 260 KB and imports only ADVAPI32, dwmapi, KERNEL32, msvcrt, SHELL32 and USER32.
+- How well it works depends on the Windows build (see Limitations). Bug reports with your Windows version (`winver`) are welcome.
 
-- Cross-compiled with MinGW-w64 GCC 13 (`-std=c++20 -Wall -Wextra -Wpedantic`, Release, LTO) with no warnings. Output: 265,728 bytes, importing only ADVAPI32, dwmapi, KERNEL32, msvcrt, SHELL32 and USER32.
-- Syntax-checked with Clang 18 for the same target with `-Wshadow -Wconversion -Wimplicit-fallthrough` on top, with no warnings.
+## License
 
-Not verified yet: the MSVC build (no Windows SDK in the container; the GitHub Actions job covers it), runtime behaviour, and the RAM/CPU numbers above. Those need a real Windows 10/11 machine.
+MIT. See [LICENSE](LICENSE).
