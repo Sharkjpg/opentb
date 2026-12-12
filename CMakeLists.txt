@@ -19,6 +19,7 @@ add_executable(opentb WIN32
   src/taskbar_manager.cpp
   src/window_monitor.cpp
   src/tray_ui.cpp
+  src/xaml_bridge.cpp
   res/opentb.rc
 )
 
@@ -53,4 +54,31 @@ else()
     -municode -static
     $<${OPENTB_OPTIMIZED}:-flto -s -Wl,--gc-sections>
   )
+endif()
+
+# ---------------------------------------------------------------------------
+# opentb_xaml.dll: the opt-in Windows 11 22H2+ helper loaded into Explorer by
+# the XAML Diagnostics API. It needs the Windows SDK's xamlom.h and WinRT
+# headers, so it is built with MSVC only. opentb.exe works without it; the
+# Windows 11 XAML mode is then simply unavailable.
+if(MSVC)
+  add_library(opentb_xaml SHARED
+    xaml/opentb_xaml.cpp
+    xaml/opentb_xaml.def
+  )
+  target_compile_definitions(opentb_xaml PRIVATE
+    UNICODE _UNICODE
+    WIN32_LEAN_AND_MEAN NOMINMAX
+    _WIN32_WINNT=0x0A00 WINVER=0x0A00 NTDDI_VERSION=0x0A000000
+  )
+  target_link_libraries(opentb_xaml PRIVATE user32 ole32)
+  target_compile_options(opentb_xaml PRIVATE
+    /W4 /permissive- /utf-8 /EHsc /GR- /Zc:__cplusplus
+    $<${OPENTB_OPTIMIZED}:/O2 /GL /Gy /Gw>
+  )
+  target_link_options(opentb_xaml PRIVATE
+    $<${OPENTB_OPTIMIZED}:/LTCG /OPT:REF /OPT:ICF /INCREMENTAL:NO>
+  )
+  # Both targets land in the same output folder (build/Release with Visual
+  # Studio generators), so the DLL already sits next to opentb.exe.
 endif()

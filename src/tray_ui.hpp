@@ -18,6 +18,7 @@ inline constexpr UINT kAutostart = 1;
 inline constexpr UINT kOpenConfig = 2;
 inline constexpr UINT kReload = 3;
 inline constexpr UINT kExit = 4;
+inline constexpr UINT kXamlMode = 5;
 
 // Per-state commands: kStateBase + state * kStateStride + (mode | kEnableSlot).
 inline constexpr UINT kStateBase = 100;
@@ -62,7 +63,11 @@ public:
     void remove() noexcept;
 
     // Shows the menu at `anchor` and returns the chosen command (0 = none).
-    UINT showMenu(HWND owner, POINT anchor, const Config& cfg, bool autostartOn) const noexcept;
+    // xamlMode: the Windows 11 item is hidden when not applicable, greyed out
+    // when opentb_xaml.dll is missing.
+    enum class XamlItem { Hidden, Unavailable, Available };
+    UINT showMenu(HWND owner, POINT anchor, const Config& cfg, bool autostartOn,
+                  XamlItem xamlItem) const noexcept;
 
 private:
     UniqueIcon icon_;

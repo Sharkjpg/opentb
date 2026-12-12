@@ -44,8 +44,8 @@ void TrayUi::remove() noexcept {
     added_ = false;
 }
 
-UINT TrayUi::showMenu(HWND owner, POINT anchor, const Config& cfg,
-                      bool autostartOn) const noexcept {
+UINT TrayUi::showMenu(HWND owner, POINT anchor, const Config& cfg, bool autostartOn,
+                      XamlItem xamlItem) const noexcept {
     UniqueMenu root(::CreatePopupMenu());
     if (!root) return 0;
 
@@ -77,6 +77,13 @@ UINT TrayUi::showMenu(HWND owner, POINT anchor, const Config& cfg,
     }
 
     ::AppendMenuW(root.get(), MF_SEPARATOR, 0, nullptr);
+    if (xamlItem == XamlItem::Available) {
+        ::AppendMenuW(root.get(), MF_STRING | (cfg.win11XamlMode ? MF_CHECKED : MF_UNCHECKED),
+                      cmd::kXamlMode, L"Windows 11 XAML mode");
+    } else if (xamlItem == XamlItem::Unavailable) {
+        ::AppendMenuW(root.get(), MF_STRING | MF_GRAYED, cmd::kXamlMode,
+                      L"Windows 11 XAML mode (opentb_xaml.dll missing)");
+    }
     ::AppendMenuW(root.get(), MF_STRING | (autostartOn ? MF_CHECKED : MF_UNCHECKED),
                   cmd::kAutostart, L"Start with Windows");
     ::AppendMenuW(root.get(), MF_STRING, cmd::kOpenConfig, L"Open config.ini");

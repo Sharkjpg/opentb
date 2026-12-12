@@ -23,6 +23,11 @@ inline constexpr char kConfigTemplate[] = R"INI(; opentb configuration
 Win11HideBorder=true
 ; Trim the working set once after startup and after the tray menu closes
 TrimWorkingSet=true
+; Windows 11 22H2 and later draw the taskbar background with XAML, which hides
+; the effect. true = load opentb_xaml.dll into Explorer (through the XAML
+; Diagnostics API) to hide that background while a non-Normal mode is active.
+; Off by default. Needs opentb_xaml.dll next to opentb.exe. See README.
+Win11XamlMode=false
 
 [Desktop]
 Mode=Clear

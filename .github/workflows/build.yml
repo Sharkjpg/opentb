@@ -15,23 +15,27 @@ jobs:
         run: cmake -S . -B build -A x64
       - name: Build Release
         run: cmake --build build --config Release
-      - name: Size check (< 2 MB)
+      - name: Size check (< 2 MB each)
         shell: pwsh
         run: |
-          $f = Get-Item build/Release/opentb.exe
-          "opentb.exe: $($f.Length) bytes"
-          if ($f.Length -ge 2MB) { throw "binary is over 2 MB" }
+          foreach ($name in 'opentb.exe', 'opentb_xaml.dll') {
+            $f = Get-Item "build/Release/$name"
+            "${name}: $($f.Length) bytes"
+            if ($f.Length -ge 2MB) { throw "$name is over 2 MB" }
+          }
       - name: List imported DLLs
         shell: pwsh
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC" -Recurse -Filter dumpbin.exe | Where-Object FullName -match 'Hostx64\\x64' | Select-Object -First 1
-          & $dumpbin.FullName /dependents build/Release/opentb.exe
+          & $dumpbin.FullName /dependents build/Release/opentb.exe build/Release/opentb_xaml.dll
+          & $dumpbin.FullName /exports build/Release/opentb_xaml.dll
       - uses: actions/upload-artifact@v4
         with:
           name: opentb-msvc-x64
           path: |
             build/Release/opentb.exe
+            build/Release/opentb_xaml.dll
             config.ini
 
   mingw-cross:

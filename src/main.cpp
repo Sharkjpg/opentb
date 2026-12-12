@@ -8,6 +8,7 @@
 #include "tray_ui.hpp"
 #include "win_handles.hpp"
 #include "window_monitor.hpp"
+#include "xaml_bridge.hpp"
 
 #include <windows.h>
 
@@ -16,6 +17,7 @@
 
 #include <array>
 #include <cstdlib>
+#include <cwchar>
 #include <exception>
 
 namespace opentb {
@@ -27,7 +29,7 @@ constexpr UINT kTrayCallback = WM_APP + 1;
 
 class App {
 public:
-    App() : taskbars_(OsVersion::query()) {}
+    App() : os_(OsVersion::query()), taskbars_(os_), xaml_(os_) {}
 
     App(const App&) = delete;
     App& operator=(const App&) = delete;
@@ -46,6 +48,7 @@ private:
     void shutdown() noexcept;
     void trimWorkingSet() const noexcept;
 
+    OsVersion os_;
     HINSTANCE instance_ = nullptr;
     UINT taskbarCreatedMsg_ = 0;
     // Declared before the members that use its HWND so it is destroyed after them.
@@ -54,6 +57,7 @@ private:
     Config config_;
     TaskbarManager taskbars_;
     WindowMonitor monitor_;
+    XamlBridge xaml_;
     TrayUi tray_;
     bool shutDown_ = false;
 };
@@ -91,22 +95,34 @@ bool App::init(HINSTANCE instance) {
 }
 
 int App::run() {
-    MSG msg;
-    BOOL r;
-    // GetMessageW blocks; WinEvent callbacks and timers are dispatched from it.
-    while ((r = ::GetMessageW(&msg, nullptr, 0, 0)) != 0) {
-        if (r == -1) break;
-        ::TranslateMessage(&msg);
-        ::DispatchMessageW(&msg);
+    // Blocks until a message arrives (WinEvent callbacks and timers come as
+    // messages) or, while one is running, the XAML injection helper exits.
+    for (;;) {
+        HANDLE helper = xaml_.helperHandle();
+        const DWORD count = helper ? 1 : 0;
+        const DWORD r = ::MsgWaitForMultipleObjectsEx(count, helper ? &helper : nullptr, INFINITE,
+                                                      QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        if (count && r == WAIT_OBJECT_0) {
+            xaml_.onHelperExited();
+            evaluate(false);
+        }
+        MSG msg;
+        while (::PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) {
+                shutdown();
+                return static_cast<int>(msg.wParam);
+            }
+            ::TranslateMessage(&msg);
+            ::DispatchMessageW(&msg);
+        }
     }
-    shutdown();
-    return r == -1 ? 1 : static_cast<int>(msg.wParam);
 }
 
 void App::shutdown() noexcept {
     if (shutDown_) return;
     shutDown_ = true;
     monitor_.stop();          // no more events
+    xaml_.shutdown();         // Explorer's XAML background back first
     taskbars_.restoreAll();   // never leave a modified taskbar behind
     tray_.remove();
 }
@@ -140,12 +156,26 @@ void App::evaluate(bool force) {
 
     monitor_.evaluate(monitors.data(), states.data(), n);
 
-    for (std::size_t i = 0; i < n; ++i)
-        taskbars_.apply(i, resolve(config_, states[i]), force, config_.hideWin11Border);
+    bool anyStyled = false;
+    for (std::size_t i = 0; i < n; ++i) {
+        const Appearance a = resolve(config_, states[i]);
+        anyStyled = anyStyled || a.mode != Mode::Normal;
+        taskbars_.apply(i, a, force, config_.hideWin11Border);
+    }
+
+    // Opt-in Windows 11 mode: Explorer's XAML background hides one switch for
+    // all taskbars, so it is hidden while any taskbar shows a non-Normal mode.
+    LONG xamlFlags = 0;
+    if (config_.win11XamlMode && anyStyled)
+        xamlFlags = xaml::kHideFill | (config_.hideWin11Border ? xaml::kHideStroke : 0);
+    xaml_.update(taskbars_.explorerPid(), xamlFlags);
 }
 
 void App::showTrayMenu(POINT anchor) {
-    const UINT id = tray_.showMenu(window_.get(), anchor, config_, autostart::isEnabled());
+    auto item = TrayUi::XamlItem::Hidden;
+    if (xaml_.supported()) item = TrayUi::XamlItem::Available;
+    else if (os_.isWindows11()) item = TrayUi::XamlItem::Unavailable;
+    const UINT id = tray_.showMenu(window_.get(), anchor, config_, autostart::isEnabled(), item);
     if (id) onCommand(id);
     trimWorkingSet();
 }
@@ -168,6 +198,11 @@ void App::onCommand(UINT id) {
         case cmd::kOpenConfig:
             ::ShellExecuteW(window_.get(), L"open", store_.path().c_str(), nullptr, nullptr,
                             SW_SHOWNORMAL);
+            break;
+        case cmd::kXamlMode:
+            config_.win11XamlMode = !config_.win11XamlMode;
+            store_.saveGeneral(L"Win11XamlMode", config_.win11XamlMode);
+            evaluate(true);
             break;
         case cmd::kReload:
             config_ = store_.load();
@@ -252,11 +287,13 @@ LRESULT App::handle(UINT msg, WPARAM wParam, LPARAM lParam) {
 }
 
 LONG WINAPI crashFilter(EXCEPTION_POINTERS*) {
+    XamlBridge::emergencyRestore();
     TaskbarManager::emergencyRestore();
     return EXCEPTION_CONTINUE_SEARCH;  // let Windows Error Reporting do its job
 }
 
 [[noreturn]] void onTerminate() noexcept {
+    XamlBridge::emergencyRestore();
     TaskbarManager::emergencyRestore();
     std::abort();
 }
@@ -266,6 +303,16 @@ LONG WINAPI crashFilter(EXCEPTION_POINTERS*) {
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     using namespace opentb;
+
+    // `opentb.exe --xaml-inject <pid>`: the short-lived helper started by the
+    // Windows 11 XAML mode. It never touches the taskbar or the tray.
+    int argc = 0;
+    if (LPWSTR* argv = ::CommandLineToArgvW(::GetCommandLineW(), &argc)) {
+        const bool helper = argc == 3 && std::wcscmp(argv[1], L"--xaml-inject") == 0;
+        const DWORD pid = helper ? static_cast<DWORD>(std::wcstoul(argv[2], nullptr, 10)) : 0;
+        ::LocalFree(argv);
+        if (helper) return runXamlInjectHelper(pid);
+    }
 
     ::SetUnhandledExceptionFilter(&crashFilter);
     std::set_terminate(&onTerminate);

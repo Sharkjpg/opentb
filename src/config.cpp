@@ -174,6 +174,8 @@ Config ConfigStore::load() const {
         parseBool(readString(path_, L"General", L"Win11HideBorder"), cfg.hideWin11Border);
     cfg.trimWorkingSet =
         parseBool(readString(path_, L"General", L"TrimWorkingSet"), cfg.trimWorkingSet);
+    cfg.win11XamlMode =
+        parseBool(readString(path_, L"General", L"Win11XamlMode"), cfg.win11XamlMode);
 
     for (std::size_t i = 0; i < kStateCount; ++i) {
         StateConfig& sc = cfg.states[i];
@@ -201,6 +203,11 @@ bool ConfigStore::saveState(TaskbarState state, const StateConfig& sc) const {
              ok;
     }
     return ok;
+}
+
+bool ConfigStore::saveGeneral(const wchar_t* key, bool value) const {
+    return ::WritePrivateProfileStringW(L"General", key, value ? L"true" : L"false",
+                                       path_.c_str()) != FALSE;
 }
 
 namespace autostart {

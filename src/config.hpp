@@ -39,6 +39,7 @@ struct Config {
     std::array<StateConfig, kStateCount> states{};
     bool hideWin11Border = true;  // [General] Win11HideBorder
     bool trimWorkingSet = true;   // [General] TrimWorkingSet
+    bool win11XamlMode = false;   // [General] Win11XamlMode (opt-in, Windows 11 22H2+)
 
     [[nodiscard]] StateConfig& operator[](TaskbarState s) noexcept {
         return states[static_cast<std::size_t>(s)];
@@ -74,6 +75,9 @@ public:
 
     // Persists one state's Enabled/Mode/Color keys (used by the tray menu).
     bool saveState(TaskbarState state, const StateConfig& sc) const;
+
+    // Persists one true/false key in [General].
+    bool saveGeneral(const wchar_t* key, bool value) const;
 
 private:
     std::wstring path_;

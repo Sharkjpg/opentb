@@ -1,0 +1,4 @@
+LIBRARY opentb_xaml
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE
